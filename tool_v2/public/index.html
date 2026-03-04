@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>手机销售信息提取</title>
+<style>
+  :root {
+    --bg: #0f1117; --surface: #1a1d27; --surface2: #22263a;
+    --border: #2e3350; --accent: #4f8ef7; --success: #10b981;
+    --text: #e8eaf6; --text2: #8891b4; --text3: #535878; --red: #f43f5e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, 'PingFang SC', sans-serif; min-height: 100vh; padding: 32px 20px; }
+  .header { text-align: center; margin-bottom: 36px; }
+  .header h1 { font-size: 24px; font-weight: 700; background: linear-gradient(135deg,#4f8ef7,#7c3aed); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 6px; }
+  .header p { color: var(--text2); font-size: 13px; }
+
+  .slots { display: flex; gap: 14px; max-width: 900px; margin: 0 auto 20px; flex-wrap: wrap; }
+  .slot { flex: 1; min-width: 260px; background: var(--surface); border: 2px dashed var(--border); border-radius: 14px; padding: 20px 14px; text-align: center; cursor: pointer; position: relative; min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; }
+  .slot:hover { border-color: var(--accent); background: var(--surface2); }
+  .slot.ready { border-color: var(--success); border-style: solid; }
+  .slot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .slot-icon { font-size: 26px; }
+  .slot-label { font-size: 13px; font-weight: 600; }
+  .slot-sub { font-size: 11px; color: var(--text3); }
+  .slot img { max-width: 100%; max-height: 100px; border-radius: 8px; object-fit: contain; margin-top: 4px; }
+
+  .add-slot { flex: 0 0 auto; width: 50px; background: var(--surface2); border: 2px dashed var(--border); border-radius: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 24px; color: var(--text3); transition: all 0.2s; min-height: 170px; }
+  .add-slot:hover { border-color: var(--accent); color: var(--accent); }
+
+  .btn-wrap { text-align: center; margin-bottom: 24px; }
+  .btn { background: linear-gradient(135deg,#4f8ef7,#7c3aed); color: white; border: none; border-radius: 12px; padding: 13px 44px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all 0.2s; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(79,142,247,0.3); }
+
+  .results { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+  .result-card { background: var(--surface); border-radius: 14px; border: 1px solid var(--border); overflow: hidden; }
+  .card-header { padding: 12px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .card-title { font-size: 13px; font-weight: 600; color: var(--text2); }
+  .badge { background: rgba(16,185,129,0.15); color: var(--success); border-radius: 20px; padding: 2px 10px; font-size: 11px; font-weight: 600; }
+  .badge.loading { background: rgba(79,142,247,0.15); color: var(--accent); }
+  .badge.err { background: rgba(244,63,94,0.15); color: var(--red); }
+
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); }
+  .field { background: var(--surface); padding: 12px 16px; }
+  .field.full { grid-column: 1/-1; }
+  .field-label { font-size: 10px; color: var(--text3); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 5px; }
+  .field-row { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
+  .field-val { font-family: monospace; font-size: 13px; color: var(--text); word-break: break-all; line-height: 1.5; flex: 1; }
+  .field-val.hi { font-family: inherit; font-size: 14px; color: var(--accent); font-weight: 700; }
+  .copy-btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text3); border-radius: 5px; padding: 3px 9px; font-size: 11px; cursor: pointer; flex-shrink: 0; font-family: inherit; transition: all 0.15s; }
+  .copy-btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
+  .copy-btn.ok { background: var(--success); color: white; border-color: var(--success); }
+
+  .copy-row-btn { display: block; width: calc(100% - 32px); margin: 12px 16px; background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 10px; font-size: 12px; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+  .copy-row-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .spin { display: inline-block; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media(max-width:600px) { .fields { grid-template-columns: 1fr; } .field.full { grid-column: auto; } }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>📱 手机销售信息提取</h1>
+  <p>支持同时处理多台手机 · 上传图片后一键提取</p>
+</div>
+
+<div class="slots" id="slotsContainer"></div>
+
+<div class="btn-wrap">
+  <button class="btn" id="analyzeBtn" onclick="analyzeAll()" disabled>✨ 开始提取全部</button>
+</div>
+
+<div class="results" id="results"></div>
+
+<script>
+const FIELDS = ["串码","订单ID","型号","客户实际支付金额","结算开票金额","销售日期","专项补贴款","国补开票备注"];
+const FULL = new Set(["型号","国补开票备注"]);
+const HI = new Set(["串码","客户实际支付金额"]);
+
+let phones = [{ id: 1, img1: null, img2: null }];
+let nextId = 2;
+
+function render() {
+  const container = document.getElementById('slotsContainer');
+  container.innerHTML = '';
+
+  phones.forEach(phone => {
+    // Box 1
+    container.appendChild(makeSlot(phone, 1));
+    // Box 2
+    container.appendChild(makeSlot(phone, 2));
+    // Divider if not last
+    if (phones.length > 1) {
+      const div = document.createElement('div');
+      div.style.cssText = 'flex-basis:100%;height:0;border-top:1px dashed #2e3350;margin:4px 0';
+      container.appendChild(div);
+    }
+  });
+
+  // Add phone button
+  const addBtn = document.createElement('div');
+  addBtn.className = 'add-slot';
+  addBtn.title = '添加一台手机';
+  addBtn.innerHTML = '+';
+  addBtn.onclick = () => { phones.push({ id: nextId++, img1: null, img2: null }); render(); };
+  container.appendChild(addBtn);
+
+  checkReady();
+}
+
+function makeSlot(phone, num) {
+  const slot = document.createElement('div');
+  slot.className = 'slot' + (phone['img'+num] ? ' ready' : '');
+  slot.id = `slot_${phone.id}_${num}`;
+
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*';
+  input.onchange = (e) => { if (e.target.files[0]) handleFile(phone.id, num, e.target.files[0]); };
+  slot.appendChild(input);
+
+  const icon = document.createElement('div');
+  icon.className = 'slot-icon';
+  icon.textContent = num === 1 ? '📦' : '🧾';
+  slot.appendChild(icon);
+
+  const label = document.createElement('div');
+  label.className = 'slot-label';
+  label.style.color = phone['img'+num] ? 'var(--success)' : 'var(--text)';
+  label.textContent = phone['img'+num]
+    ? `✅ 手机${phones.indexOf(phone)+1} 图${num}已上传`
+    : `手机${phones.indexOf(phone)+1}：${num===1?'盒子标签':'销售票据'}`;
+  slot.appendChild(label);
+
+  const sub = document.createElement('div');
+  sub.className = 'slot-sub';
+  sub.textContent = num === 1 ? 'IMEI1、IMEI2、SN码、69码' : '订单号、型号、金额、日期';
+  slot.appendChild(sub);
+
+  if (phone['img'+num]) {
+    const img = document.createElement('img');
+    img.src = phone['img'+num];
+    slot.appendChild(img);
+  }
+  return slot;
+}
+
+function compress(dataUrl, maxW=1200) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      let w=img.width, h=img.height;
+      if (w>maxW) { h=Math.round(h*maxW/w); w=maxW; }
+      canvas.width=w; canvas.height=h;
+      canvas.getContext('2d').drawImage(img,0,0,w,h);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
+    };
+    img.src = dataUrl;
+  });
+}
+
+function handleFile(id, num, file) {
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    const compressed = await compress(e.target.result);
+    const phone = phones.find(p => p.id === id);
+    if (phone) { phone['img'+num] = compressed; render(); }
+  };
+  reader.readAsDataURL(file);
+}
+
+function checkReady() {
+  const ready = phones.some(p => p.img1 && p.img2);
+  document.getElementById('analyzeBtn').disabled = !ready;
+}
+
+async function analyzeAll() {
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true; btn.textContent = '⏳ 识别中...';
+  document.getElementById('results').innerHTML = '';
+
+  const toProcess = phones.filter(p => p.img1 && p.img2);
+
+  // Create placeholder cards
+  toProcess.forEach((phone, i) => {
+    const card = document.createElement('div');
+    card.className = 'result-card';
+    card.id = `card_${phone.id}`;
+    card.innerHTML = `<div class="card-header"><span class="card-title">手机 ${i+1}</span><span class="badge loading"><span class="spin">⟳</span> 识别中...</span></div><div style="padding:20px;color:var(--text3);font-size:13px;text-align:center">正在识别图片，请稍候...</div>`;
+    document.getElementById('results').appendChild(card);
+  });
+
+  // Process all in parallel
+  await Promise.all(toProcess.map((phone, i) => processPhone(phone, i+1)));
+
+  btn.disabled = false; btn.textContent = '✨ 开始提取全部';
+}
+
+async function processPhone(phone, index) {
+  const card = document.getElementById(`card_${phone.id}`);
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image1: phone.img1, image2: phone.img2 })
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error);
+    renderCard(card, index, data.data);
+  } catch(e) {
+    card.innerHTML = `<div class="card-header"><span class="card-title">手机 ${index}</span><span class="badge err">✗ 识别失败</span></div><div style="padding:16px;color:var(--red);font-size:13px">${e.message}</div>`;
+  }
+}
+
+function renderCard(card, index, r) {
+  let html = `<div class="card-header"><span class="card-title">手机 ${index} · ${r['型号']||''}</span><span class="badge">✓ 识别成功</span></div><div class="fields">`;
+  FIELDS.forEach(k => {
+    const val = r[k] || '—';
+    html += `<div class="field ${FULL.has(k)?'full':''}">
+      <div class="field-label">${k}</div>
+      <div class="field-row">
+        <div class="field-val ${HI.has(k)?'hi':''}" id="v_${card.id}_${k}">${val}</div>
+        <button class="copy-btn" onclick="copyField('${card.id}','${k}',this)">复制</button>
+      </div>
+    </div>`;
+  });
+  html += `</div><button class="copy-row-btn" onclick="copyRow('${card.id}',this)">📋 复制这行（粘贴到Excel）</button>`;
+  card.innerHTML = html;
+  card._result = r;
+}
+
+function copyField(cardId, k, btn) {
+  const val = document.getElementById(`v_${cardId}_${k}`).textContent;
+  navigator.clipboard.writeText(val).then(() => {
+    btn.textContent='✓'; btn.classList.add('ok');
+    setTimeout(()=>{ btn.textContent='复制'; btn.classList.remove('ok'); }, 1500);
+  });
+}
+
+function copyRow(cardId, btn) {
+  const card = document.getElementById(cardId);
+  const r = card._result; if (!r) return;
+  navigator.clipboard.writeText(FIELDS.map(k=>r[k]||'').join('\t')).then(() => {
+    btn.textContent='✅ 已复制！去Excel粘贴即可';
+    setTimeout(()=>{ btn.textContent='📋 复制这行（粘贴到Excel）'; }, 2000);
+  });
+}
+
+render();
+</script>
+</body>
+</html>
